@@ -459,7 +459,7 @@ class ExitLinkService:
                             f'be moved to 2.0: {err}')
                     live_exit = dict(live_exit or {})
                     live_exit['awg_params'] = exit_params
-                    live_exit['mtu'] = transit_mtu(exit_params)
+                    live_exit['mtu'] = transit_mtu(exit_params)['mtu']
                     live_exit['protocol_version'] = '2.0'
                     warnings.append('exit_awg3_downgraded')
                     if failed_entries:
@@ -468,13 +468,17 @@ class ExitLinkService:
                         logger.warning("2.0 fallback left entries behind: %s",
                                        ', '.join(failed_entries))
                         warnings.append('exit_awg3_downgrade_incomplete')
-            link_mtu = int((live_exit or {}).get('mtu')
-                           or (exit_rec or {}).get('mtu')
-                           or transit_mtu(exit_params) or EXIT_MTU_LIMIT)
-            if mtu > link_mtu and not force:
+            # MTU выходного туннеля - результат транзитной формулы (или уже
+            # сохранённое значение на записи выхода/входа). Это не измеренный
+            # путь, поэтому имя дано по туннелю, а не по аплинку сервера.
+            exit_tunnel_mtu = int((live_exit or {}).get('mtu')
+                                  or (exit_rec or {}).get('mtu')
+                                  or transit_mtu(exit_params)['mtu'] or EXIT_MTU_LIMIT)
+            if mtu > exit_tunnel_mtu and not force:
                 raise ExitLinkError('exit_mtu_too_big',
-                                    f'Client MTU {mtu} exceeds the link MTU {link_mtu}; '
-                                    f'lower it in the AWG settings or link anyway')
+                                    f'Client MTU {mtu} exceeds the exit tunnel MTU '
+                                    f'{exit_tunnel_mtu}; lower it in the AWG settings '
+                                    f'or link anyway')
 
             # The peer on a previous exit is dropped only after the new link is
             # confirmed (below): until then the old exit is what Repair falls
@@ -527,7 +531,7 @@ class ExitLinkService:
                 'endpoint_port': peer['port'] or exit_rec.get('port'),
                 'obfuscation': bool(peer.get('obfuscation')),
                 'awg_params': peer.get('awg_params') or {},
-                'mtu': peer.get('mtu') or link_mtu,
+                'mtu': peer.get('mtu') or exit_tunnel_mtu,
                 'protocol_version': peer.get('protocol_version'),
                 'dns_via_exit': dns_via_exit,
             }

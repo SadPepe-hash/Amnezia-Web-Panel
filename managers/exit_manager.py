@@ -181,7 +181,7 @@ class ExitManager(AWGManager):
             "PrivateKey = $(cat wireguard_server_private_key.key)\n"
             f"Address = {self._subnet_gateway(net)}\n"
             f"ListenPort = {port}\n"
-            f"MTU = {transit_mtu(awg_params)}\n"
+            f"MTU = {transit_mtu(awg_params)['mtu']}\n"
             f"{transit_param_lines(awg_params) if awg_params else ''}"
         )
 
@@ -396,7 +396,7 @@ fi
             'subnet': self._read_config_key(self.PROTOCOL, 'Subnet'),
             'obfuscation': (self._read_config_key(self.PROTOCOL, 'Obfuscation') or 'off') == 'on',
             'protocol_version': self._protocol_version(params),
-            'mtu': transit_mtu(params),
+            'mtu': transit_mtu(params)['mtu'],
             'awg_params': params,
         }
 
