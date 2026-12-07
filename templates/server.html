@@ -11382,10 +11382,14 @@
     }
 
     function escapeJs(str) {
+        // Вставляется в double-quoted HTML-атрибут onclick: backslash не
+        // защищает кавычку от HTML-парсера, поэтому `&` и `"` уходят
+        // HTML-сущностями (порядок: сначала обратный слэш, потом `&`).
         return String(str)
             .replace(/\\/g, '\\\\')
+            .replace(/&/g, '&amp;')
             .replace(/'/g, "\\'")
-            .replace(/"/g, '\\"')
+            .replace(/"/g, '&quot;')
             .replace(/\n/g, '\\n')
             .replace(/\r/g, '\\r');
     }
