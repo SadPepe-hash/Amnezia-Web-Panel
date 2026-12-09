@@ -144,5 +144,19 @@ class SettingsRedactionTests(unittest.TestCase):
         self.assertEqual(settings['telegram']['token'], 'bot-secret')
 
 
+class SubscriptionRedactionTests(unittest.TestCase):
+    def test_support_sees_settings_but_no_subscription_tokens(self):
+        from app import subscription_status_view
+        urls = [{'username': 'alice', 'url': 'https://example.com/sub/token'}]
+        admin = subscription_status_view(
+            {'enabled': True}, 'example.com', urls, {'role': 'admin'})
+        support = subscription_status_view(
+            {'enabled': True}, 'example.com', urls, {'role': 'support'})
+        self.assertEqual(admin['urls'], urls)
+        self.assertEqual(support['urls'], [])
+        self.assertTrue(support['enabled'])
+        self.assertEqual(support['domain'], 'example.com')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -17381,9 +17381,18 @@ class SubscriptionSettingsRequest(BaseModel):
     include_awg: bool = False
 
 
+def subscription_status_view(sub_settings, domain, urls, actor):
+    """Status payload; per-user subscription tokens are admin-only."""
+    view = {**sub_settings, 'domain': domain, 'urls': urls}
+    if not isinstance(actor, dict) or actor.get('role') != 'admin':
+        view['urls'] = []
+    return view
+
+
 @app.get('/api/subscription/status', tags=["Settings"])
 def api_subscription_status(request: Request):
-    if not _check_admin(request):
+    actor = _check_admin(request)
+    if not actor:
         return JSONResponse({'error': 'Forbidden'}, status_code=403)
     data = load_data()
     sub_settings = subscription_settings(data)
@@ -17398,7 +17407,7 @@ def api_subscription_status(request: Request):
             if token and _subscription_user_targets(data, user):
                 urls.append({'username': user.get('username'),
                              'url': prefix + token})
-    return {**sub_settings, 'domain': domain, 'urls': urls}
+    return subscription_status_view(sub_settings, domain, urls, actor)
 
 
 @app.post('/api/settings/subscription', tags=["Settings"])
