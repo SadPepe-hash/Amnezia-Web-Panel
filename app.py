@@ -3300,19 +3300,50 @@ def _touch_api_token(token_entry: dict) -> bool:
     return True
 
 
+PBKDF2_ITERATIONS = 600_000
+# Hashes written before the cost bump carry no iteration count; they used this.
+PBKDF2_LEGACY_ITERATIONS = 100_000
+PBKDF2_MAX_ITERATIONS = 2_000_000
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
-    h = hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000)
-    return f"{salt}${h.hex()}"
+    h = hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), PBKDF2_ITERATIONS)
+    return f"{salt}${PBKDF2_ITERATIONS}${h.hex()}"
+
+
+def _password_parts(password_hash):
+    parts = str(password_hash or '').split('$')
+    if len(parts) == 3:
+        salt, iterations, digest = parts
+        iterations = int(iterations)
+    elif len(parts) == 2:
+        # Backward compatibility: salt$digest from the 100k era.
+        salt, digest = parts
+        iterations = PBKDF2_LEGACY_ITERATIONS
+    else:
+        raise ValueError('bad password hash')
+    if not salt or not digest or not 0 < iterations <= PBKDF2_MAX_ITERATIONS:
+        raise ValueError('bad password hash')
+    return salt, iterations, digest
 
 
 def verify_password(password: str, password_hash: str) -> bool:
     try:
-        salt, h = password_hash.split('$', 1)
-        new_h = hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000)
-        return secrets.compare_digest(new_h.hex(), h)
+        salt, iterations, digest = _password_parts(password_hash)
+        new_h = hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), iterations)
+        return secrets.compare_digest(new_h.hex(), digest)
     except Exception:
         return False
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    """True for legacy or weaker hashes; checked after a successful login."""
+    try:
+        _salt, iterations, _digest = _password_parts(password_hash)
+    except ValueError:
+        return True
+    return iterations < PBKDF2_ITERATIONS
 
 
 def _blocking_row_public(conn):
@@ -5865,6 +5896,21 @@ def api_login(request: Request, req: LoginRequest):
                 return JSONResponse({'error': _t('invalid_login', lang)}, status_code=401)
             if not u.get('enabled', True):
                 return JSONResponse({'error': _t('account_disabled', lang)}, status_code=403)
+            if password_needs_rehash(u.get('password_hash')):
+                # Best effort: upgrade a legacy hash after a proven password.
+                # A targeted re-read keeps the rest of the document as fresh as
+                # possible; a failed write never blocks the login.
+                try:
+                    fresh = load_data()
+                    for stored in fresh.get('users', []):
+                        if stored.get('id') == u.get('id'):
+                            stored['password_hash'] = hash_password(req.password)
+                    save_data(fresh)
+                    u['password_hash'] = next(
+                        (stored.get('password_hash') for stored in fresh.get('users', [])
+                         if stored.get('id') == u.get('id')), u['password_hash'])
+                except Exception:
+                    logger.warning("could not upgrade the password hash", exc_info=True)
             # A fresh session on every login: a cookie planted before the
             # login must not survive it (session fixation).
             request.session.clear()
