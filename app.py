@@ -5952,7 +5952,15 @@ def _check_admin(request):
                 # flaky disk never blocks an API call from succeeding.
                 try:
                     if _touch_api_token(entry):
-                        save_data(data)
+                        # Re-read before writing: the snapshot taken above may
+                        # be stale and save_data would roll back whatever
+                        # another request changed meanwhile. Only the touched
+                        # token entry is updated.
+                        fresh = load_data()
+                        for stored in fresh.get('api_tokens', []):
+                            if stored.get('id') == entry.get('id'):
+                                stored['last_used_at'] = entry.get('last_used_at')
+                        save_data(fresh)
                 except Exception as e:
                     logger.warning(f"Failed to touch API token last_used_at: {e}")
                 actor = token_user

@@ -167,5 +167,29 @@ class SubscriptionRedactionTests(unittest.TestCase):
         self.assertEqual(support['domain'], 'example.com')
 
 
+class TokenTouchTests(unittest.TestCase):
+    def test_touch_does_not_roll_back_concurrent_changes(self):
+        from types import SimpleNamespace
+        stale = {'api_tokens': [{'id': 't1', 'last_used_at': None}], 'servers': []}
+        fresh = {'api_tokens': [{'id': 't1', 'last_used_at': None}],
+                 'servers': [{'uid': 'added-by-another-request'}]}
+        entry = stale['api_tokens'][0]
+        saved = {}
+        request = SimpleNamespace(state=SimpleNamespace(),
+                                  headers={'Authorization': 'Bearer awp_x'})
+        with mock.patch.object(panel, 'get_current_user', return_value=None), \
+                mock.patch.object(panel, 'load_data', side_effect=[stale, fresh]), \
+                mock.patch.object(panel, '_resolve_api_token',
+                                  return_value=(entry, {'role': 'admin'})), \
+                mock.patch.object(panel, '_touch_api_token',
+                                  side_effect=lambda token: token.update(
+                                      last_used_at='now') or True), \
+                mock.patch.object(panel, 'save_data',
+                                  side_effect=lambda data: saved.update(data)):
+            panel._check_admin(request)
+        self.assertEqual(saved['servers'], [{'uid': 'added-by-another-request'}])
+        self.assertEqual(saved['api_tokens'][0]['last_used_at'], 'now')
+
+
 if __name__ == '__main__':
     unittest.main()
