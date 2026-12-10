@@ -268,6 +268,11 @@ async def noindex_middleware(request, call_next):
     if request.url.scheme == 'https':
         response.headers.setdefault(
             'Strict-Transport-Security', 'max-age=31536000')
+    # Deliberately no script-src/style-src: the panel is full of inline
+    # scripts, but these directives harden it without changing rendering.
+    response.headers.setdefault(
+        'Content-Security-Policy',
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")
     return response
 
 
