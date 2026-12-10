@@ -47,6 +47,7 @@ def load_handlers():
               JSONResponse=JSONResponse, StreamingResponse=StreamingResponse,
               io=io, CaptchaGenerator=generator, load_data=lambda: data,
               verify_password=Mock(return_value=True),
+              password_needs_rehash=Mock(return_value=False),
               _t=lambda key, lang: key)
     exec(compile(ast.Module(body=selected, type_ignores=[]), 'app.py', 'exec'), ns)
     # Every test gets a fresh store, never the application's runtime state.
