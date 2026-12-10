@@ -348,11 +348,12 @@ async def support_read_only_middleware(request, call_next):
             and path.startswith('/api/')
             and not path.startswith(('/api/auth/', '/api/share/', '/api/my/'))):
         actor = _check_admin(request)
-        if (actor and actor.get('role') == 'support'
-                and not SUPPORT_READ_POST.match(path)):
+        if actor and actor.get('role') == 'support' and not (
+                request.method == 'POST' and SUPPORT_READ_POST.match(path)):
             return JSONResponse(
                 {'error': 'Forbidden', 'code': 'read_only_role',
-                 'detail': 'support role is read-only'}, status_code=403)
+                 'detail': 'support role is read-only'}, status_code=403,
+                headers={'X-Robots-Tag': 'noindex, nofollow'})
     return await call_next(request)
 
 

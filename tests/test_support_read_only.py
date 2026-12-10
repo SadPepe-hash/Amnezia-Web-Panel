@@ -76,6 +76,15 @@ class SupportReadOnlyMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(panel.SUPPORT_READ_POST.match('/api/servers/0/connections/config/save'))
         self.assertFalse(panel.SUPPORT_READ_POST.match('/api/servers/0/exit-link/failover/check'))
 
+    async def test_allowlist_does_not_exempt_other_methods(self):
+        # A read-only POST path must not become a write hole if a PUT/DELETE
+        # is ever added at the same route.
+        for method in ('PUT', 'DELETE', 'PATCH'):
+            with self.subTest(method=method):
+                response = await self.run_middleware(
+                    '/api/servers/0/stats', method, 'support')
+                self.assertEqual(response.status_code, 403)
+
     async def test_support_keeps_public_and_self_service_paths(self):
         for path in ('/api/auth/login', '/api/share/token/auth',
                      '/api/my/connections'):
