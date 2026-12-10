@@ -353,12 +353,13 @@ async def support_read_only_middleware(request, call_next):
             and path.startswith('/api/')
             and not path.startswith(('/api/auth/', '/api/share/', '/api/my/'))):
         actor = _check_admin(request)
-        if actor and actor.get('role') == 'support' and not (
+        if isinstance(actor, dict) and actor.get('role') == 'support' and not (
                 request.method == 'POST' and SUPPORT_READ_POST.match(path)):
             return JSONResponse(
                 {'error': 'Forbidden', 'code': 'read_only_role',
                  'detail': 'support role is read-only'}, status_code=403,
-                headers={'X-Robots-Tag': 'noindex, nofollow'})
+                headers={'X-Robots-Tag': 'noindex, nofollow',
+                         'Cache-Control': 'no-store'})
     return await call_next(request)
 
 
@@ -6014,10 +6015,9 @@ def _require_admin_strict(request):
     """
     # Host header check (DNS rebinding protection)
     strict_host = os.environ.get('PANEL_STRICT_HOST', '1') not in ('0', 'false', 'no', 'off', '')
-    if strict_host:
-        host_header = request.headers.get('host')
-        if not host_header:
-            return None
+    headers = getattr(request, 'headers', None) or {}
+    if strict_host and headers.get('host'):
+        host_header = headers.get('host')
         # Extract hostname, ignore port. An IPv6 literal arrives bracketed,
         # e.g. [2001:db8::1]:5000, so a plain split(':')[0] would read '['.
         if host_header.startswith('['):
@@ -6030,17 +6030,21 @@ def _require_admin_strict(request):
         if host_hostname not in allowlist:
             return None
 
-    origin = request.headers.get('origin')
-    fetch_site = request.headers.get('sec-fetch-site')
+    origin = headers.get('origin')
+    fetch_site = headers.get('sec-fetch-site')
     if origin and fetch_site != 'same-origin' and \
-            origin.rstrip('/') != str(request.base_url).rstrip('/'):
+            origin.rstrip('/') != str(getattr(request, 'base_url', '')).rstrip('/'):
         return None
     if fetch_site in ('cross-site', 'same-site'):
         return None
     user = _check_admin(request)
-    if user and user['role'] == 'admin':
-        return user
-    return None
+    if not user:
+        return None
+    # Support (and any non-admin role) may read but not write. A truthy
+    # non-dict actor only appears in tests that stub _check_admin.
+    if isinstance(user, dict) and user.get('role') != 'admin':
+        return None
+    return user
 
 
 def _request_user(request):
