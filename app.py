@@ -15431,6 +15431,10 @@ async def _torrent_plugin_finish(server_id, result):
     server = _torrent_plugin_server(data, server_id)
     status = torrent_plugin.status(server) if server is not None else result
     status['errors'] = result.get('errors') or []
+    if result.get('partial'):
+        # The service kept the previous flag because part of the fleet refused
+        # the change: the UI must not show a success toast.
+        status['partial'] = True
     return status
 
 

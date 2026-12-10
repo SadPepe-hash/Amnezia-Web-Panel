@@ -278,7 +278,11 @@
         try {
             const res = await call('/enabled', 'POST', {enabled: !!enabled});
             applyState(res);
-            toast(enabled ? _('tp_enabled_toast') : _('tp_disabled_toast'), 'success');
+            if (res && res.errors && res.errors.length) {
+                toast(_('error') + ': ' + res.errors.join('; '), 'error');
+            } else {
+                toast(enabled ? _('tp_enabled_toast') : _('tp_disabled_toast'), 'success');
+            }
         } catch (err) {
             toast(_('error') + ': ' + humanError(err.message), 'error');
         } finally {
@@ -293,8 +297,14 @@
         box.disabled = true;
         setBusy(true);
         try {
-            applyState(await call('/enabled', 'POST', {enabled: wanted}));
-            toast(wanted ? _('tp_enabled_toast') : _('tp_disabled_toast'), 'success');
+            const res = await call('/enabled', 'POST', {enabled: wanted});
+            applyState(res);
+            box.checked = !!(res && res.enabled);
+            if (res && res.errors && res.errors.length) {
+                toast(_('error') + ': ' + res.errors.join('; '), 'error');
+            } else {
+                toast(wanted ? _('tp_enabled_toast') : _('tp_disabled_toast'), 'success');
+            }
         } catch (err) {
             box.checked = !wanted;
             toast(_('error') + ': ' + humanError(err.message), 'error');

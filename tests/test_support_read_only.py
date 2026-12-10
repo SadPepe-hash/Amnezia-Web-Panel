@@ -191,5 +191,20 @@ class TokenTouchTests(unittest.TestCase):
         self.assertEqual(saved['api_tokens'][0]['last_used_at'], 'now')
 
 
+class TorrentFinishTests(unittest.TestCase):
+    def test_finish_propagates_partial_to_the_client(self):
+        import asyncio
+        result = {'changes': {}, 'errors': ['awg: boom'], 'partial': True}
+        with mock.patch.object(panel, '_torrent_plugin_persist',
+                               new=mock.AsyncMock()), \
+                mock.patch.object(panel, 'load_data',
+                                  return_value={'servers': []}), \
+                mock.patch.object(panel, '_torrent_plugin_server',
+                                  return_value=None):
+            status = asyncio.run(panel._torrent_plugin_finish(0, result))
+        self.assertTrue(status['partial'])
+        self.assertEqual(status['errors'], ['awg: boom'])
+
+
 if __name__ == '__main__':
     unittest.main()
